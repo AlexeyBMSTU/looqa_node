@@ -1,0 +1,203 @@
+generator zod {
+  provider = "zod-prisma-types"
+  useDecimalJs = true
+  createInputTypes = true
+  createModelTypes = true
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  qa
+  owner
+  admin
+}
+
+enum ApplicationStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum EmailTokenType {
+  verify_email
+  remove_email
+  reset_password
+}
+
+enum Experience {
+  none
+  some
+  expert
+}
+
+model User {
+  id              String   @id @default(uuid())
+  username        String   @unique
+  email           String?  @unique
+  password_hash   String
+  role            Role
+  display_name    String   @default("")
+  bio             String   @default("")
+  avatar_initials String   
+  avatar_color    String  
+  avatar_url      String?  
+  email_verified  Boolean  @default(false)
+  created_at      DateTime @default(now())
+
+  projects     Project[]
+  likes        Like[]
+  comments     Comment[]
+  applications Application[]
+  reviews      Review[]
+  email_tokens EmailToken[]
+
+  conversations_as_a Conversation[] @relation("ConversationsAsA")
+  conversations_as_b Conversation[] @relation("ConversationsAsB")
+  messages         Message[]
+
+  @@map("users")
+}
+
+model Project {
+  id             String   @id @default(uuid())
+  author_id      String
+  title          String
+  description    String
+  category       String
+  tags           String[]
+  testing_slots  Int      @default(5)
+  url            String?
+  idea           String?
+  is_liked       Boolean @default(false)
+  status_signed  String @default("none") // none, pending, accepted, rejected
+  created_at     DateTime @default(now())
+
+  author       User          @relation(fields: [author_id], references: [id])
+  likes        Like[]
+  comments     Comment[]
+  attachments  Attachment[]
+  applications Application[]
+  reviews      Review[]
+
+  @@map("projects")
+}
+
+model Like {
+  user_id     String
+  project_id  String
+  created_at  DateTime @default(now())
+
+  user    User    @relation(fields: [user_id], references: [id])
+  project Project @relation(fields: [project_id], references: [id])
+
+  @@id([user_id, project_id])
+  @@map("likes")
+}
+
+model Comment {
+  id         String   @id @default(uuid())
+  project_id String 
+  author_id  String  
+  text       String
+  created_at DateTime @default(now())
+
+  project Project @relation(fields: [project_id], references: [id])
+  author  User    @relation(fields: [author_id], references: [id])
+
+  @@map("comments")
+}
+
+model Attachment {
+  id         String   @id @default(uuid())
+  project_id String 
+  name       String
+  url        String
+  type       String
+  created_at DateTime @default(now())
+
+  project Project @relation(fields: [project_id], references: [id])
+
+  @@map("attachments")
+}
+
+model Application {
+  id           String            @id @default(uuid())
+  project_id   String           
+  applicant_id String        
+  experience   Experience
+  comment      String
+  status       ApplicationStatus @default(pending)
+  applied_at   DateTime          @default(now())
+
+  project   Project @relation(fields: [project_id], references: [id])
+  applicant User    @relation(fields: [applicant_id], references: [id])
+
+  @@unique([project_id, applicant_id])
+  @@map("applications")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  project_id String  
+  author_id  String
+  rating     Int
+  text       String
+  created_at DateTime @default(now())
+
+  project Project @relation(fields: [project_id], references: [id])
+  author  User    @relation(fields: [author_id], references: [id])
+
+  @@map("reviews")
+}
+
+model Conversation {
+  id                  String   @id @default(uuid())
+  participant_a_id    String  
+  participant_b_id    String  
+  created_at          DateTime @default(now())
+  last_message_at     DateTime @default(now())
+
+  participant_a User      @relation("ConversationsAsA", fields: [participant_a_id], references: [id])
+  participant_b User      @relation("ConversationsAsB", fields: [participant_b_id], references: [id])
+  messages      Message[]
+
+  @@unique([participant_a_id, participant_b_id])
+  @@map("conversations")
+}
+
+model Message {
+  id              String    @id @default(uuid())
+  conversation_id String 
+  sender_id       String   
+  text            String
+  created_at      DateTime  @default(now())
+  read_at         DateTime?
+
+  conversation Conversation @relation(fields: [conversation_id], references: [id])
+  sender       User         @relation(fields: [sender_id], references: [id])
+
+  @@index([conversation_id, created_at])
+  @@map("messages")
+}
+
+model EmailToken {
+  id         String         @id @default(uuid())
+  user_id    String       
+  token      String         @unique
+  type       EmailTokenType
+  new_email  String?       
+  expires_at DateTime      
+  used_at    DateTime?    
+
+  user User @relation(fields: [user_id], references: [id])
+
+  @@map("email_tokens")
+}
